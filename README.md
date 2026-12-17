@@ -17,7 +17,7 @@
 | 匯出 | Excel（.xlsx，含訂單明細、每月營收、禮儀公司合作三張表）、CSV、行事曆（.ics）|
 | 備份 | JSON 完整備份、分享到 LINE／Email／雲端硬碟、還原（合併或取代）、定期備份提醒、裝置內每日自動快照（最多 10 份）|
 | 個人化 | 公司名稱、公司 Logo、主題顏色（6 種預設＋自訂）、深灰夜間模式、顯示／隱藏欄位、自訂欄位、預設單價與時間、提醒天數與時間 |
-| 提醒 | 前一天（可設當天～前 3 天）自訂時間提醒、可關閉、修改訂單自動重新安排、取消即不提醒、不重複通知 |
+| 提醒 | 前一天（可設當天～前 3 天）自訂時間提醒、可關閉、修改訂單自動重新安排、取消即不提醒、不重複通知；關閉 App 後由免費雲端推播（Cloudflare）準時通知，訂單內容不上傳 |
 
 ## 專案結構
 
@@ -25,6 +25,8 @@
 index.html               入口
 manifest.webmanifest     PWA 設定（名稱、圖示、主畫面）
 sw.js                    Service Worker：離線快取、背景提醒、版本更新
+push-server/worker.js    免費推播伺服器（Cloudflare Worker，不需上傳到 GitHub Pages 也能運作）
+js/push-config.js        推播伺服器網址
 css/app.css              米白 · 香檳金 · 深灰 精品風格
 js/shared.js             資料庫（只增不刪的升級規則）、提醒計算（網頁與 SW 共用）
 js/store.js              訂單／設定存取、備份還原、快照
@@ -68,4 +70,5 @@ node tests/run-tests.mjs
 - [安裝說明（iPhone／Android）](docs/安裝說明.md)
 - [備份與換機說明](docs/備份說明.md)
 - [提醒功能說明](docs/提醒功能說明.md)
+- [雲端推播設定](docs/雲端推播設定.md)
 - [發布與更新版本](docs/發布與更新.md)

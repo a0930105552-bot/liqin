@@ -1,7 +1,7 @@
 // 首頁：今日／明日工作統計、本月營收、近期派遣、提醒與備份提示
 import { state, summarize, active } from '../store.js';
 import { esc, money, num, dateLabel, orderList, ICONS, isStandalone, isIOS } from '../ui.js';
-import { notifyPermission, requestPermission } from '../reminders.js';
+import { notifyPermission, requestPermission, pushAvailable } from '../reminders.js';
 
 const L = self.LQ;
 
@@ -29,7 +29,7 @@ export function home(el) {
   }
   if (s.reminderEnabled && notifyPermission() === 'default') {
     notices.push(`<div class="notice">${ICONS.bell}<div class="grow"><b>開啟派遣前一天提醒</b><br>
-      <span class="small">允許通知後，App 開啟時會在 ${esc(s.reminderTime)} 提醒明日工作。</span>
+      <span class="small">允許通知後，${pushAvailable() ? '即使關閉禮勤，也會' : 'App 開啟時會'}在 ${esc(s.reminderTime)} 提醒明日工作。</span>
       <div style="margin-top:8px"><button class="btn btn-sm btn-primary" data-act="perm">允許通知</button></div></div></div>`);
   }
   if (!isStandalone() && !orders.length) {

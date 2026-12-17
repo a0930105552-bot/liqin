@@ -62,12 +62,14 @@ export function install(el, r) {
         <tbody>
           <tr><td>禮勤開著（在畫面上）</td><td><span class="ok-dot"></span>準時跳出通知</td></tr>
           <tr><td>打開或切回禮勤時，已超過提醒時間</td><td><span class="ok-dot"></span>立即補發，不重複</td></tr>
-          <tr><td>Android 已安裝、App 關閉</td><td><span class="ok-dot"></span>系統背景檢查（約每小時～每天一次，時間不保證）</td></tr>
-          <tr><td>iPhone、App 完全關閉</td><td><span class="no-dot"></span>網頁 App 無法自行喚醒</td></tr>
-          <tr><td>已匯出到手機行事曆（.ics）</td><td><span class="ok-dot"></span>所有手機都會準時提醒（由系統行事曆負責）</td></tr>
+          <tr><td>iPhone（iOS 16.4 以上，從主畫面開啟）、App 關閉</td><td><span class="ok-dot"></span>雲端推播準時通知（需開啟「背景提醒」）</td></tr>
+          <tr><td>Android Chrome、App 關閉</td><td><span class="ok-dot"></span>雲端推播準時通知（需開啟「背景提醒」）</td></tr>
+          <tr><td>手機沒有網路、關機或開啟勿擾模式</td><td><span class="no-dot"></span>連上網路後補送（12 小時內）；勿擾模式下不會響</td></tr>
+          <tr><td>iPhone 用 Safari 網頁開啟（未加入主畫面）</td><td><span class="no-dot"></span>iPhone 不支援，請先加入主畫面</td></tr>
         </tbody>
       </table>
-      <p class="small" style="margin-top:12px">建議做法：每次排定或修改派遣後，到「設定 › 匯出未來派遣到手機行事曆」重新匯出一次。訂單取消後重新匯出，行事曆事件會標示為取消。真正的雲端推播（Web Push）需要一台全天候運作的伺服器，禮勤為了保持「零成本、資料不上傳」，預設不啟用。</p>
+      <p class="small" style="margin-top:12px">開啟方式：「設定 › 派遣提醒」點「允許通知」，背景提醒會自動開啟。雲端推播只會把「提醒時間點」交給免費的推播伺服器，用來在時間到時喚醒手機；派遣地點、禮儀公司、金額等訂單內容都不會上傳，通知文字由手機本機產生。</p>
+      <p class="small">若想多一層保險，也可以到「設定 › 匯出未來派遣到手機行事曆」，由手機內建行事曆再提醒一次（修改訂單後需重新匯出）。</p>
     </div>
 
     <div class="section-title"><span>資料與備份</span></div>

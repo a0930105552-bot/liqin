@@ -10,7 +10,7 @@ const version = process.argv[2];
 if (!/^\d+\.\d+\.\d+$/.test(version || '')) { console.error('請提供版本號，例如：node tools/release.mjs 1.0.1'); process.exit(1); }
 
 // 1) 收集要離線快取的檔案
-const SKIP = new Set(['tools', 'docs', 'tests', 'qrcode', '.git', '.github', '.claude', 'node_modules']);
+const SKIP = new Set(['tools', 'docs', 'tests', 'push-server', 'test-output', 'qrcode', '.git', '.github', '.claude', 'node_modules']);
 const files = [];
 (function walk(dir) {
   for (const name of readdirSync(dir)) {

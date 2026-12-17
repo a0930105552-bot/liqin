@@ -5,7 +5,7 @@ import {
 import { esc, toast, confirmBox, choose, promptBox, download, shareFile, readFile, stamp, ICONS, isIOS } from '../ui.js';
 import { ACCENTS } from '../theme.js';
 import { xlsxBlob, workbook, csvBlob, orderRows, jsonBlob, icsBlob } from '../export.js';
-import { notifyPermission, requestPermission, testNotification, periodicStatus } from '../reminders.js';
+import { notifyPermission, requestPermission, testNotification, periodicStatus, pushStatus, enablePush, disablePush } from '../reminders.js';
 import { APP_VERSION, RELEASE_DATE } from '../version.js';
 
 const L = self.LQ;
@@ -66,8 +66,8 @@ export async function settings(el, r) {
       <div class="li"><div class="li-main"><b>提醒時間</b></div><input class="input" type="time" data-set="reminderTime" value="${esc(s.reminderTime)}"></div>
       <div class="li"><div class="li-main"><b>通知權限</b><small>${esc(permText)}</small></div>
         ${perm === 'default' ? '<button class="btn btn-sm btn-primary" data-act="perm">允許通知</button>' : perm === 'granted' ? '<button class="btn btn-sm" data-act="test">測試通知</button>' : ''}</div>
-      <div class="li"><div class="li-main"><b>關閉 App 後的背景提醒</b><small id="bgStatus">檢查中…</small></div></div>
-      <button class="li" data-act="ics-all"><div class="li-main"><b class="gold">匯出未來派遣到手機行事曆（.ics）</b><small>共 ${active.length} 筆。由手機內建行事曆準時提醒，即使沒開禮勤也會響。修改訂單後請重新匯出。</small></div><span class="chev">${ICONS.right}</span></button>
+      <div class="li"><div class="li-main"><b>關閉 App 後的背景提醒</b><small id="bgStatus">檢查中…</small></div><span id="bgAct"></span></div>
+      <button class="li" data-act="ics-all"><div class="li-main"><b class="gold">匯出未來派遣到手機行事曆（.ics）</b><small>選用。共 ${active.length} 筆，加入手機內建行事曆作為額外備援；修改訂單後需重新匯出。</small></div><span class="chev">${ICONS.right}</span></button>
       <a class="li" href="#/install?sec=remind"><div class="li-main"><b>提醒功能說明</b><small>哪些情況會跳通知？哪些不會？</small></div><span class="chev">${ICONS.right}</span></a>
     </div>
 
@@ -100,7 +100,7 @@ export async function settings(el, r) {
     <div class="list">
       <button class="li" data-act="clear"><div class="li-main"><b style="color:var(--danger)">清除所有訂單</b><small>清除前會自動建立快照</small></div></button>
     </div>
-    <p class="muted small" style="text-align:center;margin:22px 0 4px">禮勤 · 免費 · 免註冊 · 資料只存在您的裝置<br>不會上傳到任何伺服器</p>
+    <p class="muted small" style="text-align:center;margin:22px 0 4px">禮勤 · 免費 · 免註冊 · 訂單資料只存在您的裝置<br>不會上傳到任何伺服器</p>
   `;
 
   // 捲動到指定區段
@@ -149,6 +149,21 @@ export async function settings(el, r) {
       const p = await requestPermission();
       toast(p === 'granted' ? '已允許通知' : '未允許通知');
       window.dispatchEvent(new Event('liqin:rerender'));
+    } else if (act === 'push-on') {
+      b.disabled = true;
+      try {
+        await enablePush();
+        toast('已開啟背景推播');
+      } catch (e) {
+        toast('開啟失敗：' + (e && e.message ? e.message : '請確認網路連線'));
+      }
+      window.dispatchEvent(new Event('liqin:rerender'));
+    } else if (act === 'push-off') {
+      if (await confirmBox({ title: '關閉背景推播？', message: '關閉後，只有開著禮勤時才會提醒。', ok: '關閉' })) {
+        await disablePush();
+        toast('已關閉背景推播');
+        window.dispatchEvent(new Event('liqin:rerender'));
+      }
     } else if (act === 'test') {
       toast((await testNotification()) ? '已送出測試通知' : '無法送出通知');
     } else if (act === 'ics-all') {
@@ -206,10 +221,22 @@ export async function settings(el, r) {
     const node = el.querySelector('#storage');
     if (node) node.textContent = `共 ${state.orders.length} 筆訂單`;
   }
-  const bg = await periodicStatus();
   const bgNode = el.querySelector('#bgStatus');
-  if (bgNode) bgNode.textContent = bg === 'on' ? 'Android 背景檢查已啟用（系統決定執行時機，可能延遲）；建議同時匯出到手機行事曆'
-    : '此裝置無法在關閉 App 後自動通知；請使用下方「匯出到手機行事曆」取得準時提醒';
+  const bgAct = el.querySelector('#bgAct');
+  const push = await pushStatus();
+  let text, btn = '';
+  if (!state.settings.reminderEnabled) text = '提醒已關閉';
+  else if (push === 'on') { text = '已開啟：關閉禮勤後，也會在提醒時間準時通知'; btn = '<button class="btn btn-sm" data-act="push-off">關閉</button>'; }
+  else if (push === 'off') { text = '尚未開啟：開啟後，關閉禮勤也會準時通知'; btn = '<button class="btn btn-sm btn-primary" data-act="push-on">開啟</button>'; }
+  else if (push === 'need-permission') text = notifyPermission() === 'denied' ? '通知已被封鎖，請到手機設定允許禮勤通知' : '請先點上方「允許通知」，即會自動開啟';
+  else if (push === 'unsupported') text = isIOS() ? 'iPhone 需 iOS 16.4 以上，並從主畫面的禮勤圖示開啟' : '此瀏覽器不支援背景推播，請改用 Chrome，或使用下方匯出到手機行事曆';
+  else {
+    const bg = await periodicStatus();
+    text = bg === 'on' ? 'Android 背景檢查已啟用（系統決定執行時機，可能延遲）'
+      : '此裝置無法在關閉 App 後自動通知；請使用下方「匯出到手機行事曆」';
+  }
+  if (bgNode) bgNode.textContent = text;
+  if (bgAct) bgAct.innerHTML = btn;
 }
 
 async function loadSnaps(el) {

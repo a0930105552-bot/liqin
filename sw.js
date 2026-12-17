@@ -1,11 +1,11 @@
 /*
  * 禮勤 Service Worker
  * - 離線快取（App 外殼）；更新版本只換快取，不會碰 IndexedDB 裡的訂單資料
- * - 背景提醒（僅 Android Chrome 安裝後支援 Periodic Background Sync，時間不保證準時）
+ * - 背景提醒：雲端推播喚醒（iPhone 16.4+ 主畫面、Android、電腦），Android 另有定期背景檢查
  */
 importScripts('./js/shared.js');
 
-const VERSION = '1.0.0'; // 發布新版時請用 tools/release.mjs 更新
+const VERSION = '1.1.0'; // 發布新版時請用 tools/release.mjs 更新
 const CACHE = 'liqin-shell-' + VERSION;
 
 // ASSETS-START（由 tools/release.mjs 自動產生，請勿手動編輯）
@@ -19,6 +19,7 @@ const ASSETS = [
   './index.html',
   './js/app.js',
   './js/export.js',
+  './js/push-config.js',
   './js/qr.js',
   './js/reminders.js',
   './js/shared.js',
@@ -70,28 +71,52 @@ self.addEventListener('fetch', (event) => {
   );
 });
 
-/* ---------- 背景提醒（盡力而為） ---------- */
+/* ---------- 背景提醒 ---------- */
 async function checkReminders() {
   const db = await LQ.openDB();
-  const due = await LQ.claimDue(db);
-  for (const r of due) {
-    const t = LQ.reminderText(r.order);
-    await self.registration.showNotification(t.title, {
-      body: t.body, tag: r.key, icon: './icons/icon-192.png', badge: './icons/icon-192.png',
-      data: { orderId: r.order.id },
-    });
-  }
-  db.close();
+  try {
+    const due = await LQ.claimDue(db);
+    for (const r of due) {
+      const t = LQ.reminderText(r.order);
+      await self.registration.showNotification(t.title, {
+        body: t.body, tag: r.key, icon: './icons/icon-192.png', badge: './icons/icon-192.png',
+        data: { orderId: r.order.id },
+      });
+    }
+    return { db, count: due.length };
+  } catch (e) { db.close(); throw e; }
 }
 
+// Android：系統定期喚醒檢查（盡力而為）
 self.addEventListener('periodicsync', (event) => {
-  if (event.tag === 'liqin-reminder') event.waitUntil(checkReminders());
+  if (event.tag === 'liqin-reminder') event.waitUntil(checkReminders().then((r) => r.db.close()));
 });
 
-// 預留：若未來使用免費 Web Push 服務，伺服器只需送出「請檢查提醒」的空訊息，
-// 實際內容仍由裝置本機的資料產生，訂單資料不必上傳。
+// 雲端推播：伺服器在提醒時間送來「空的」喚醒訊息，通知內容由本機資料產生（訂單不上傳）。
+// 推播規定每次都要顯示通知；若這則提醒剛才已在 App 內顯示過，就用相同標籤「替換」原本那則，
+// 手機不會再響一次，也就不會重複通知。
 self.addEventListener('push', (event) => {
-  event.waitUntil(checkReminders());
+  event.waitUntil((async () => {
+    const { db, count } = await checkReminders();
+    try {
+      if (count) return;
+      const recent = (await LQ.getAll(db, 'notified'))
+        .filter((n) => n.at > Date.now() - 12 * 3600 * 1000).sort((a, b) => b.at - a.at)[0];
+      const order = recent && (await LQ.get(db, 'orders', recent.orderId));
+      if (order) {
+        const t = LQ.reminderText(order);
+        await self.registration.showNotification(t.title, {
+          body: t.body, tag: recent.key, renotify: false, silent: true,
+          icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { orderId: order.id },
+        });
+      } else {
+        await self.registration.showNotification('禮勤', {
+          body: '派遣提醒已更新，請開啟禮勤查看。', tag: 'liqin-sync', silent: true,
+          icon: './icons/icon-192.png', badge: './icons/icon-192.png',
+        });
+      }
+    } finally { db.close(); }
+  })());
 });
 
 self.addEventListener('notificationclick', (event) => {
