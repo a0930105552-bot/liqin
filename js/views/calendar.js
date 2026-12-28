@@ -178,7 +178,7 @@ function search(body) {
       if (ui.from && o.date < ui.from) return false;
       if (ui.to && o.date > ui.to) return false;
       if (!words.length) return true;
-      const hay = [o.location, o.hall, o.company, o.note, o.date, ...Object.values(o.custom || {})].join(' ').toLowerCase();
+      const hay = [o.location, o.hall, o.company, o.note, o.date, ...(o.crew || []).flatMap((c) => [c.me ? '我自己' : c.name, c.job]), ...Object.values(o.custom || {})].join(' ').toLowerCase();
       return words.every((w) => hay.includes(w));
     }).slice().reverse();
     const s = summarize(current);

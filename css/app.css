@@ -355,7 +355,9 @@ button.li { width: 100%; border: 0; background: transparent; text-align: left; }
 }
 
 /* ---------- 人員與薪資 ---------- */
-.crew-row { display: grid; grid-template-columns: 1fr 108px 40px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.crew-row { display: grid; grid-template-columns: 1fr 1fr 40px; gap: 8px; align-items: center; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.crew-row > * { min-width: 0; }
+.crew-label { text-align: right; font-size: 13px; color: var(--ink2); }
 .crew-row .icon-btn { color: var(--muted); }
 .crew-me { padding: 0 14px; font-weight: 600; }
 .crew-add { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
@@ -372,3 +374,4 @@ button.li { width: 100%; border: 0; background: transparent; text-align: left; }
 .pay-row b { font-weight: 600; }
 .pay-btn { min-width: 78px; }
 .pay-btn.paid { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
+.crew-row select { padding-right: 30px !important; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239A9387' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important; background-repeat: no-repeat !important; background-position: right 10px center !important; background-size: 16px !important; }

@@ -42,9 +42,11 @@ t('取消／完成／個別關閉／總開關關閉都不提醒', () => {
   assert.equal(L.eligible({ ...base, remind: false }, S), false);
   assert.equal(L.eligible(base, { ...S, reminderEnabled: false }), false);
 });
-t('總金額自動計算', () => {
+t('總額：直接填寫優先，舊資料用人數 × 單價換算', () => {
   assert.equal(L.calcTotal({ headcount: 7, unitPrice: 1850 }), 12950);
   assert.equal(L.calcTotal({ headcount: '', unitPrice: '' }), 0);
+  assert.equal(L.calcTotal({ headcount: 3, unitPrice: 1800, total: '6000' }), 6000);
+  assert.equal(L.calcTotal({ headcount: 3, unitPrice: 1800, total: 0 }), 0);
 });
 
 const orders = [base, { ...base, id: 'x2', date: '2027-01-03', status: 'cancelled', company: '乙生命', startTime: '22:00', endTime: '02:00' }, { ...base, id: 'x3', date: '2027-01-05', startTime: '', endTime: '', company: '=危險公式' }];
@@ -74,13 +76,16 @@ t('ICS：提醒、跨夜、整天、取消', () => {
 });
 
 t('薪資分配：發給別人＋我的薪資＋抽傭＋未填＝總金額', () => {
-  const o = { headcount: 3, unitPrice: 1800, crew: [{ name: '阿明', pay: 1500 }, { me: true, name: '我', pay: 1800 }] };
-  assert.deepEqual(L.split(o), { total: 5400, payout: 1500, wage: 1800, commission: 300, mine: 2100, open: 1800, openHeads: 1 });
+  const o = { headcount: 3, total: 7000, crew: [{ name: '阿明', job: '禮生', pay: 1500 }, { name: '阿明', job: '接體', pay: 1000 }, { me: true, name: '我', pay: 1800 }] };
+  // 阿明做兩種工作只算一人；還差一人時，剩下的錢先列為待分配
+  assert.deepEqual(L.split(o), { total: 7000, payout: 2500, wage: 1800, commission: 0, mine: 1800, open: 2700, openHeads: 1, pending: true });
+  o.crew.push({ name: '小華', job: '招待', pay: 1200 });
+  assert.deepEqual(L.split(o), { total: 7000, payout: 3700, wage: 1800, commission: 1500, mine: 3300, open: 0, openHeads: 0, pending: false });
   // 舊訂單沒有人員：全部列為未填，不算成自己的收入
   const old = L.split(base);
   assert.equal(old.mine, 0); assert.equal(old.open, 5400);
   // 薪資超過收費：抽傭為負；人員比派遣人數多：不會出現負的未填
-  assert.equal(L.split({ headcount: 1, unitPrice: 1000, crew: [{ name: 'a', pay: 800 }, { name: 'b', pay: 500 }] }).commission, -300);
+  assert.equal(L.split({ headcount: 2, total: 1000, crew: [{ name: 'a', pay: 800 }, { name: 'b', pay: 500 }] }).commission, -300);
 });
 t('匯出：完整匯出含薪資，給禮儀公司的不含', () => {
   const o = { ...base, crew: [{ name: '阿明', pay: 1500, paid: true, paidAt: 1 }] };

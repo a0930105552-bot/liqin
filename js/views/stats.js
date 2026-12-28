@@ -120,7 +120,7 @@ export function company(el, r) {
     <div class="kpis">
       <div class="kpi accent"><span>合作總金額</span><b>${money(s.money)}</b><em>不含取消</em></div>
       <div class="kpi"><span>合作次數</span><b>${s.n} 次</b><em>${first ? '首次 ' + esc(first) : ''}</em></div>
-      <div class="kpi"><span>派遣人次</span><b>${num(s.people)}</b><em>平均單價 ${money(avgPrice)}</em></div>
+      <div class="kpi"><span>派遣人次</span><b>${num(s.people)}</b><em>平均每人 ${money(avgPrice)}</em></div>
       <div class="kpi"><span>取消</span><b>${list.length - s.n} 筆</b><em>&nbsp;</em></div>
     </div>
     <div class="btns" style="margin-top:12px">

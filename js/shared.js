@@ -100,24 +100,31 @@
 
   /* ---------------- 訂單 ---------------- */
   const STATUS = { pending: '待確認', confirmed: '已確認', done: '已完成', cancelled: '已取消' };
-  const calcTotal = (o) => Math.round((Number(o.headcount) || 0) * (Number(o.unitPrice) || 0));
+  // 公司給的總額；1.2 版以前的備份或草稿若沒有總額，用當時的「人數 × 單人收費」換算
+  const calcTotal = (o) => (o.total !== undefined && o.total !== null && o.total !== ''
+    ? Math.max(0, Math.round(Number(o.total) || 0))
+    : Math.round((Number(o.headcount) || 0) * (Number(o.unitPrice) || 0)));
 
   /* ---------------- 薪資與抽傭 ----------------
-   * 訂單的 crew：[{ name, pay, me, paid, paidAt }]；me = 我自己
-   * 總金額 = 發給別人 payout + 我的薪資 wage + 抽傭 commission + 尚未填人員的金額 open
-   * 還沒填人員的名額另外列出，不會被誤算成自己的收入
+   * 訂單的 total 是公司給的總額；crew：[{ name, job, pay, me, paid, paidAt }]，me = 我自己。
+   * 同一個人同一場可以做兩種工作（兩列），人數只算一人。
+   * 總額 = 發給別人 payout + 我的薪資 wage + 抽傭 commission + 待分配 open
+   * 人員還沒填完時，剩下的錢先列為待分配，不會被誤算成自己的收入
    */
+  const JOBS = ['禮生', '招待', '禮生送火', '做七', '接體', '晉塔', '百日法事', '對年法事', '其他'];
+  const headsOf = (crew) => new Set((crew || []).map((c) => (c.me ? '\u0000me' : String(c.name || '').trim() || c))).size;
   function split(o) {
     const crew = Array.isArray(o.crew) ? o.crew : [];
     const total = calcTotal(o);
     const sum = (list) => list.reduce((a, c) => a + (Number(c.pay) || 0), 0);
     const payout = sum(crew.filter((c) => !c.me));
     const wage = sum(crew.filter((c) => c.me));
-    const heads = Number(o.headcount) || 0;
-    const openHeads = Math.max(0, heads - crew.length);
-    const open = Math.round(openHeads * (Number(o.unitPrice) || 0));
-    const commission = total - open - payout - wage;
-    return { total, payout, wage, commission, mine: wage + commission, open, openHeads };
+    const openHeads = Math.max(0, (Number(o.headcount) || 0) - headsOf(crew));
+    const pending = openHeads > 0 || !crew.length;
+    const rest = total - payout - wage;
+    const open = pending ? Math.max(0, rest) : 0;
+    const commission = rest - open;
+    return { total, payout, wage, commission, mine: wage + commission, open, openHeads, pending };
   }
 
   /* ---------------- 提醒 ---------------- */
@@ -185,7 +192,7 @@
     DB_NAME, DB_VERSION, openDB, getAll, get, put, del, clear, putMany,
     DEFAULT_SETTINGS, loadSettings, saveSettings,
     pad, ymd, parseYMD, addDays, atTime,
-    STATUS, calcTotal, split,
+    STATUS, calcTotal, JOBS, headsOf, split,
     reminderAt, workStart, eligible, reminderKey, upcomingReminders, claimDue, pruneNotified, reminderText,
   };
 })(typeof self !== 'undefined' ? self : globalThis);

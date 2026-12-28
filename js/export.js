@@ -8,13 +8,13 @@ const WD = '日一二三四五六';
 // withPay：加上薪資與抽傭欄位。單一禮儀公司的匯出可能會傳給對方，所以預設不含。
 export function orderRows(orders, settings, withPay = false) {
   const cfs = (settings && settings.customFields) || [];
-  const head = ['派遣日期', '星期', '開始時間', '結束時間', '工作地點', '禮廳名稱', '禮儀公司', '派遣人數', '單人收費', '總金額', '訂單狀態', '前一天提醒', '備註',
-    ...(withPay ? ['人員', '發給別人', '我的薪資', '抽傭', '我的收入', '未填人員金額'] : []),
+  const head = ['派遣日期', '星期', '開始時間', '結束時間', '工作地點', '禮廳名稱', '禮儀公司', '派遣人數', '總金額', '訂單狀態', '前一天提醒', '備註',
+    ...(withPay ? ['人員', '發給別人', '我的薪資', '抽傭', '我的收入', '待分配金額'] : []),
     ...cfs.map((f) => f.label), '建立時間', '最後修改', '訂單編號'];
   const fmt = (t) => (t ? new Date(t).toLocaleString('zh-TW', { hour12: false }) : '');
   const rows = orders.map((o) => [
     o.date, WD[L.parseYMD(o.date).getDay()], o.startTime, o.endTime, o.location, o.hall, o.company,
-    o.headcount, o.unitPrice, o.total, L.STATUS[o.status] || o.status, o.remind === false ? '關閉' : '開啟', o.note,
+    o.headcount, o.total, L.STATUS[o.status] || o.status, o.remind === false ? '關閉' : '開啟', o.note,
     ...(withPay ? payCells(o) : []),
     ...cfs.map((f) => { const v = (o.custom || {})[f.id]; return f.type === 'number' && v !== '' && v != null && isFinite(v) ? Number(v) : (v ?? ''); }),
     fmt(o.createdAt), fmt(o.updatedAt), o.id,
@@ -24,26 +24,26 @@ export function orderRows(orders, settings, withPay = false) {
 
 function payCells(o) {
   const x = L.split(o);
-  return [(o.crew || []).map((c) => `${c.me ? '我' : c.name} ${c.pay}`).join('、'), x.payout, x.wage, x.commission, x.mine, x.open];
+  return [(o.crew || []).map((c) => [c.me ? '我' : c.name, c.job, c.pay].filter((v) => v !== '' && v != null).join(' ')).join('、'), x.payout, x.wage, x.commission, x.mine, x.open];
 }
 
 const crewLines = (orders) => orders.filter((o) => o.status !== 'cancelled').flatMap((o) => (o.crew || []).map((c) => ({ o, c, name: c.me ? '我自己' : c.name })));
 // 薪資明細：每人每場一列
 export function payRows(orders) {
-  return [['派遣日期', '姓名', '薪資', '發薪狀態', '發薪日期', '工作地點', '禮廳名稱', '禮儀公司', '訂單編號'],
-    ...crewLines(orders).map(({ o, c, name }) => [o.date, name, c.pay, c.me ? '' : c.paid ? '已發' : '未發', c.paid && c.paidAt ? L.ymd(new Date(c.paidAt)) : '', o.location, o.hall, o.company, o.id])];
+  return [['派遣日期', '姓名', '工作內容', '薪資', '發薪狀態', '發薪日期', '工作地點', '禮廳名稱', '禮儀公司', '訂單編號'],
+    ...crewLines(orders).map(({ o, c, name }) => [o.date, name, c.job || '', c.pay, c.me ? '' : c.paid ? '已發' : '未發', c.paid && c.paidAt ? L.ymd(new Date(c.paidAt)) : '', o.location, o.hall, o.company, o.id])];
 }
 // 人員薪資：每人每月一列
 export function personRows(orders) {
   const m = new Map();
   crewLines(orders).forEach(({ o, c, name }) => {
     const k = o.date.slice(0, 7) + '|' + (c.me ? 0 : 1) + name;
-    const r = m.get(k) || { month: o.date.slice(0, 7), name, n: 0, pay: 0, paid: 0, me: c.me };
-    r.n++; r.pay += c.pay; if (c.paid) r.paid += c.pay;
+    const r = m.get(k) || { month: o.date.slice(0, 7), name, seen: new Set(), pay: 0, paid: 0, me: c.me };
+    r.seen.add(o.id); r.pay += c.pay; if (c.paid) r.paid += c.pay;
     m.set(k, r);
   });
   return [['月份', '姓名', '場次', '薪資', '已發', '未發'],
-    ...[...m.keys()].sort().map((k) => { const r = m.get(k); return [r.month, r.name, r.n, r.pay, r.me ? '' : r.paid, r.me ? '' : r.pay - r.paid]; })];
+    ...[...m.keys()].sort().map((k) => { const r = m.get(k); return [r.month, r.name, r.seen.size, r.pay, r.me ? '' : r.paid, r.me ? '' : r.pay - r.paid]; })];
 }
 
 export function monthRows(orders) {
@@ -59,7 +59,7 @@ export function monthRows(orders) {
     ['payout', 'wage', 'commission', 'mine', 'open'].forEach((f) => { r[f] += x[f]; });
   });
   const keys = [...m.keys()].sort();
-  return [['月份', '有效訂單數', '派遣人次', '營收（不含取消）', '已完成金額', '取消筆數', '發給別人', '我的薪資', '抽傭', '我的收入', '未填人員金額'],
+  return [['月份', '有效訂單數', '派遣人次', '營收（不含取消）', '已完成金額', '取消筆數', '發給別人', '我的薪資', '抽傭', '我的收入', '待分配金額'],
     ...keys.map((k) => { const r = m.get(k); return [k, r.n, r.people, r.money, r.done, r.cancelled, r.payout, r.wage, r.commission, r.mine, r.open]; })];
 }
 
@@ -167,7 +167,7 @@ export function icsText(orders, settings) {
     const desc = [
       `日期：${o.date}`, `時間：${[o.startTime, o.endTime].filter(Boolean).join('–') || '未填'}`,
       `地點：${o.location || ''}`, `禮廳：${o.hall || ''}`, `禮儀公司：${o.company || ''}`,
-      `人數：${o.headcount}　單價：${o.unitPrice}　總金額：${o.total}`, `狀態：${L.STATUS[o.status]}`, o.note ? `備註：${o.note}` : '',
+      `人數：${o.headcount}　總金額：${o.total}`, `狀態：${L.STATUS[o.status]}`, o.note ? `備註：${o.note}` : '',
     ].filter(Boolean).join('\n');
     lines.push('BEGIN:VEVENT', `UID:${o.id}@liqin`, `DTSTAMP:${utcStamp(Date.now())}`, `SEQUENCE:${Math.floor((o.updatedAt || 0) / 1000) % 2000000000}`,
       `LAST-MODIFIED:${utcStamp(o.updatedAt || Date.now())}`);

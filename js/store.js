@@ -25,11 +25,11 @@ export function newId() {
   return 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
-// 人員與薪資：[{ name, pay, me, paid, paidAt }]；舊訂單沒有這個欄位時視為尚未填寫
+// 人員與薪資：[{ name, job, pay, me, paid, paidAt }]；舊訂單沒有這個欄位時視為尚未填寫
 function normalizeCrew(crew) {
   if (!Array.isArray(crew)) return [];
   return crew.filter((c) => c && (c.me || String(c.name || '').trim())).map((c) => {
-    const out = { name: c.me ? '我' : String(c.name).trim().slice(0, 30), pay: Math.max(0, Math.round(Number(c.pay) || 0)), me: !!c.me, paid: !c.me && !!c.paid };
+    const out = { name: c.me ? '我' : String(c.name).trim().slice(0, 30), job: String(c.job || '').trim().slice(0, 20), pay: Math.max(0, Math.round(Number(c.pay) || 0)), me: !!c.me, paid: !c.me && !!c.paid };
     if (out.paid) out.paidAt = c.paidAt || Date.now();
     return out;
   });
@@ -46,7 +46,8 @@ export function normalizeOrder(o, prev) {
     hall: (o.hall || '').trim(),
     company: (o.company || '').trim(),
     headcount: Math.max(0, parseInt(o.headcount, 10) || 0),
-    unitPrice: Math.max(0, Math.round(Number(o.unitPrice) || 0)),
+    unitPrice: Math.max(0, Math.round(Number(o.unitPrice) || 0)), // 1.2 版以前的欄位，只為保留舊紀錄
+    total: L.calcTotal(o),
     note: (o.note || '').trim(),
     status: L.STATUS[o.status] ? o.status : 'pending',
     remind: o.remind !== false,
@@ -55,7 +56,7 @@ export function normalizeOrder(o, prev) {
     createdAt: (prev && prev.createdAt) || o.createdAt || now,
     updatedAt: o.updatedAt || now,
   };
-  out.total = L.calcTotal(out);
+  out.headcount = Math.max(out.headcount, L.headsOf(out.crew));
   return out;
 }
 
@@ -83,8 +84,9 @@ export async function updateSettings(patch) {
 }
 
 /* ---------- 備份 / 還原 ---------- */
-// 2：訂單加入人員薪資（crew）。舊版 App 會拒絕還原，避免薪資紀錄被默默丟掉；版本 1 的舊備份仍可還原。
-const BACKUP_VERSION = 2;
+// 2：訂單加入人員薪資（crew）；3：總額改為直接填寫，人員加入工作內容。
+// 舊版 App 會拒絕還原較新的備份，避免金額被算錯；版本 1、2 的舊備份仍可還原。
+const BACKUP_VERSION = 3;
 export function buildBackup() {
   return {
     app: '禮勤', format: 'liqin-backup', formatVersion: BACKUP_VERSION,
@@ -176,14 +178,30 @@ export async function requestPersist() {
 }
 
 /* ---------- 人員名單與發薪 ---------- */
-// 訂單裡出現的新名字自動加入名單，並記住薪資，下次選名字就會帶入
+// 訂單裡出現的新名字自動加入名單（薪資依工作內容不同，由 lastPay 從過去紀錄帶入）
 export async function rememberPeople(crew) {
   const people = [...(state.settings.people || [])];
   let changed = false;
   crew.filter((c) => !c.me && c.name).forEach((c) => {
-    if (!people.some((p) => p.name === c.name)) { people.push({ name: c.name, pay: c.pay }); changed = true; }
+    if (!people.some((p) => p.name === c.name)) { people.push({ name: c.name, pay: '' }); changed = true; }
   });
   if (changed) await updateSettings({ people });
+}
+const crewNames = (o) => new Set((o.crew || []).filter((c) => !c.me).map((c) => c.name));
+// 這個人上次做同一種工作的薪資
+export function lastPay(who, job) {
+  if (!job) return '';
+  for (let i = state.orders.length - 1; i >= 0; i--) {
+    const c = (state.orders[i].crew || []).find((x) => x.job === job && (who.me ? x.me : !x.me && x.name === who.name));
+    if (c) return c.pay;
+  }
+  return '';
+}
+// 工作內容選項：內建項目＋自己在「其他」填過的
+export function jobList() {
+  const extra = new Set();
+  state.orders.forEach((o) => (o.crew || []).forEach((c) => { if (c.job && !L.JOBS.includes(c.job)) extra.add(c.job); }));
+  return [...L.JOBS.slice(0, -1), ...extra, L.JOBS[L.JOBS.length - 1]];
 }
 // 名單＋曾出現在訂單裡的人，常合作的排前面
 export function peopleList() {
@@ -191,8 +209,8 @@ export function peopleList() {
   state.orders.forEach((o) => (o.crew || []).forEach((c) => {
     if (c.me) return;
     if (!m.has(c.name)) m.set(c.name, { name: c.name, pay: '', n: 0, listed: false });
-    if (o.status !== 'cancelled') m.get(c.name).n++;
   }));
+  state.orders.filter(active).forEach((o) => crewNames(o).forEach((k) => m.get(k).n++));
   return [...m.values()].sort((a, b) => b.n - a.n);
 }
 async function updateCrew(orders, fn) {
@@ -232,11 +250,13 @@ export function summarizePay(list) {
   list.filter((o) => o.status !== 'cancelled').forEach((o) => {
     const s = L.split(o);
     ['payout', 'wage', 'commission', 'mine', 'open'].forEach((k) => { r[k] += s[k]; });
-    if (s.openHeads) r.openOrders++;
+    if (s.pending) r.openOrders++;
+    const seen = new Set();
     (o.crew || []).forEach((c) => {
       if (c.me) return;
       const p = r.people.get(c.name) || { n: 0, pay: 0, unpaid: 0 };
-      p.n++; p.pay += c.pay;
+      if (!seen.has(c.name)) { seen.add(c.name); p.n++; }
+      p.pay += c.pay;
       if (!c.paid && isDue(o)) { p.unpaid += c.pay; r.unpaid += c.pay; }
       r.people.set(c.name, p);
     });

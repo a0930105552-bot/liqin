@@ -53,8 +53,7 @@ export async function settings(el, r) {
 
     <div class="section-title"><span>新增訂單預設值</span></div>
     <div class="list">
-      <div class="li"><div class="li-main"><b>預設單人收費</b></div><input class="input" type="number" inputmode="numeric" min="0" data-set="defaultUnitPrice" value="${esc(s.defaultUnitPrice)}" placeholder="例：1800"></div>
-      <div class="li"><div class="li-main"><b>預設發給每人薪資</b><small>新增人員時自動帶入</small></div><input class="input" type="number" inputmode="numeric" min="0" data-set="defaultPay" value="${esc(s.defaultPay)}" placeholder="例：1500"></div>
+      <div class="li"><div class="li-main"><b>預設發給每人薪資</b><small>沒有過去紀錄時自動帶入</small></div><input class="input" type="number" inputmode="numeric" min="0" data-set="defaultPay" value="${esc(s.defaultPay)}" placeholder="例：1500"></div>
       <a class="li" href="#/people"><div class="li-main"><b>人員名單</b><small>新增名字、設定每個人平常的薪資</small></div><span class="chev">${ICONS.right}</span></a>
       <div class="li"><div class="li-main"><b>預設開始時間</b></div><input class="input" type="time" data-set="defaultStart" value="${esc(s.defaultStart)}"></div>
       <div class="li"><div class="li-main"><b>預設結束時間</b></div><input class="input" type="time" data-set="defaultEnd" value="${esc(s.defaultEnd)}"></div>
