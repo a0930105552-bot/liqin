@@ -54,6 +54,8 @@ export async function settings(el, r) {
     <div class="section-title"><span>新增訂單預設值</span></div>
     <div class="list">
       <div class="li"><div class="li-main"><b>預設單人收費</b></div><input class="input" type="number" inputmode="numeric" min="0" data-set="defaultUnitPrice" value="${esc(s.defaultUnitPrice)}" placeholder="例：1800"></div>
+      <div class="li"><div class="li-main"><b>預設發給每人薪資</b><small>新增人員時自動帶入</small></div><input class="input" type="number" inputmode="numeric" min="0" data-set="defaultPay" value="${esc(s.defaultPay)}" placeholder="例：1500"></div>
+      <a class="li" href="#/people"><div class="li-main"><b>人員名單</b><small>新增名字、設定每個人平常的薪資</small></div><span class="chev">${ICONS.right}</span></a>
       <div class="li"><div class="li-main"><b>預設開始時間</b></div><input class="input" type="time" data-set="defaultStart" value="${esc(s.defaultStart)}"></div>
       <div class="li"><div class="li-main"><b>預設結束時間</b></div><input class="input" type="time" data-set="defaultEnd" value="${esc(s.defaultEnd)}"></div>
     </div>
@@ -79,7 +81,7 @@ export async function settings(el, r) {
       <button class="li" data-act="backup"><div class="li-main"><b class="gold">${ICONS.shield} 完整備份（JSON）下載</b><small>包含所有訂單與設定，可完整還原</small></div><span class="chev">${ICONS.right}</span></button>
       <button class="li" data-act="backup-share"><div class="li-main"><b>${ICONS.share} 備份並傳送到 LINE／Email／雲端硬碟</b><small>建議傳給自己保存一份到手機以外的地方</small></div><span class="chev">${ICONS.right}</span></button>
       <label class="li" style="cursor:pointer"><div class="li-main"><b>${ICONS.upload} 從備份檔還原</b><small>選擇 .json 備份檔；可選擇合併或完全取代</small></div><span class="chev">${ICONS.right}</span><input type="file" id="restore" accept=".json,application/json" hidden></label>
-      <button class="li" data-act="xlsx"><div class="li-main"><b>匯出 Excel（.xlsx）</b><small>訂單明細、每月營收、禮儀公司合作三張工作表</small></div><span class="chev">${ICONS.right}</span></button>
+      <button class="li" data-act="xlsx"><div class="li-main"><b>匯出 Excel（.xlsx）</b><small>訂單、每月營收、禮儀公司、薪資明細與人員薪資</small></div><span class="chev">${ICONS.right}</span></button>
       <button class="li" data-act="csv"><div class="li-main"><b>匯出 CSV</b><small>可用 Excel、Numbers、Google 試算表開啟</small></div><span class="chev">${ICONS.right}</span></button>
       <div class="li"><div class="li-main"><b>儲存狀態</b><small id="storage">檢查中…</small></div></div>
     </div>
@@ -186,7 +188,7 @@ export async function settings(el, r) {
       download(xlsxBlob(workbook(state.orders, s2)), `禮勤_全部訂單_${stamp()}.xlsx`);
       toast('已匯出 Excel');
     } else if (act === 'csv') {
-      download(csvBlob(orderRows(state.orders, s2)), `禮勤_全部訂單_${stamp()}.csv`);
+      download(csvBlob(orderRows(state.orders, s2, true)), `禮勤_全部訂單_${stamp()}.csv`);
       toast('已匯出 CSV');
     } else if (act === 'snap-restore') {
       if (!(await confirmBox({ title: '還原到這個快照？', message: '目前的資料會被快照內容取代（還原前會再自動建立一份快照）。', ok: '還原', danger: true }))) return;

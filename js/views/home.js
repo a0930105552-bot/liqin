@@ -1,5 +1,5 @@
 // 首頁：今日／明日工作統計、本月營收、近期派遣、提醒與備份提示
-import { state, summarize, active } from '../store.js';
+import { state, summarize, summarizePay, active } from '../store.js';
 import { esc, money, num, dateLabel, orderList, ICONS, isStandalone, isIOS } from '../ui.js';
 import { notifyPermission, requestPermission, pushAvailable } from '../reminders.js';
 
@@ -16,7 +16,10 @@ export function home(el) {
   const tList = orders.filter((o) => o.date === today);
   const mList = orders.filter((o) => o.date === tmr);
   const t = summarize(tList), m = summarize(mList);
-  const monthSum = summarize(orders.filter((o) => o.date.startsWith(month)));
+  const monthOrders = orders.filter((o) => o.date.startsWith(month));
+  const monthSum = summarize(monthOrders);
+  const pay = summarizePay(monthOrders);
+  const hasCrew = monthOrders.some((o) => (o.crew || []).length);
   const upcoming = orders.filter((o) => o.date > tmr && o.date <= week && active(o));
   const pendingCount = orders.filter((o) => o.status === 'pending' && o.date >= today).length;
 
@@ -60,6 +63,7 @@ export function home(el) {
         <span>本月營收</span><b>${money(monthSum.money)}</b><em>${monthSum.n} 筆 · ${num(monthSum.people)} 人次</em>
       </a>
     </div>
+    ${hasCrew ? `<a class="sum-bar" href="#/mine?m=${month}"><span>本月我的收入 <b>${money(pay.mine)}</b></span><span>發給別人 <b>${money(pay.payout)}</b></span></a>` : ''}
     ${pendingCount ? `<a class="sum-bar" href="#/calendar?mode=search&status=pending"><span>尚有 <b>${pendingCount}</b> 筆待確認的派遣</span><span class="gold">查看 ›</span></a>` : ''}
 
     <div class="section-title"><span>今日派遣</span><a href="#/new?date=${today}">＋ 新增</a></div>

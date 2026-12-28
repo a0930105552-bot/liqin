@@ -1,6 +1,6 @@
 // 訂單：新增／修改表單、明細
-import { state, saveOrder, removeOrder, putRawOrder, uniqueValues } from '../store.js';
-import { esc, money, num, dateLabel, statusChip, toast, confirmBox, download, ICONS, timeRange } from '../ui.js';
+import { state, saveOrder, removeOrder, putRawOrder, uniqueValues, rememberPeople, peopleList, setPaid } from '../store.js';
+import { esc, money, num, dateLabel, statusChip, payButton, toast, confirmBox, download, ICONS, timeRange } from '../ui.js';
 import { icsBlob } from '../export.js';
 
 const L = self.LQ;
@@ -16,7 +16,7 @@ export function orderForm(el, r) {
   const copySrc = copyId ? state.orders.find((o) => o.id === copyId) : null;
   let o;
   if (orig) o = { ...orig, custom: { ...orig.custom } };
-  else if (copySrc) o = { ...copySrc, id: undefined, status: 'pending', remind: true, custom: { ...copySrc.custom }, date: r.query.get('date') || copySrc.date };
+  else if (copySrc) o = { ...copySrc, crew: (copySrc.crew || []).map((c) => ({ ...c, paid: false, paidAt: undefined })), id: undefined, status: 'pending', remind: true, custom: { ...copySrc.custom }, date: r.query.get('date') || copySrc.date };
   else o = { company: r.query.get('company') || '', date: r.query.get('date') || L.ymd(new Date()), startTime: s.defaultStart, endTime: s.defaultEnd, headcount: 1, unitPrice: s.defaultUnitPrice, status: 'pending', remind: true, custom: {} };
 
   // 自動儲存的草稿（意外關閉或切換頁面時不會遺失）
@@ -31,6 +31,8 @@ export function orderForm(el, r) {
 
   const datalist = (id, key) => `<datalist id="${id}">${uniqueValues(key).slice(0, 80).map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
   const cfs = s.customFields || [];
+  const crew = (o.crew || []).map((c) => ({ ...c })); // 表單中的人員，隨輸入即時更新
+  const people = peopleList();
 
   el.innerHTML = `
     <h1 class="page-title">${editing ? '修改派遣' : copySrc ? '複製派遣' : '新增派遣'}<small>${editing ? '' : '自動保存草稿'}</small></h1>
@@ -56,6 +58,11 @@ export function orderForm(el, r) {
           <input type="number" id="up" name="unitPrice" inputmode="numeric" min="0" step="1" placeholder="0" value="${esc(o.unitPrice ?? '')}"></div>
       </div>
       <div class="total-box"><span>總金額（自動計算）</span><output id="total">${money(L.calcTotal(o))}</output></div>
+      <div class="field"><span class="field-label">人員與薪資</span>
+        <datalist id="dl-crew">${people.map((p) => `<option value="${esc(p.name)}">`).join('')}</datalist>
+        <div id="crew"></div>
+        <div class="crew-add" id="crewAdd"></div>
+        <div class="split" id="split"></div></div>
       <div class="field"><span class="field-label">訂單狀態</span>
         <div class="seg">${Object.entries(L.STATUS).map(([k, v]) => `<label><input type="radio" name="status" value="${k}" ${o.status === k ? 'checked' : ''}><span>${v}</span></label>`).join('')}</div></div>
       ${cfs.map((f) => `<div class="field"><label for="cf-${esc(f.id)}">${esc(f.label)}</label>
@@ -82,12 +89,55 @@ export function orderForm(el, r) {
       else data[k] = v;
     }
     data.remind = f.remind.checked;
+    data.crew = crew.map((c) => ({ ...c }));
     return data;
   };
   const updateTotal = () => {
     const d = collect();
     el.querySelector('#total').textContent = money(L.calcTotal(d));
+    el.querySelector('#split').innerHTML = crew.length ? splitRows(d) : '<p class="muted small" style="margin:0">加入出勤的人和要發的薪資，禮勤會自動算出你的抽傭。</p>';
   };
+
+  /* ---- 人員與薪資 ---- */
+  const crewBox = el.querySelector('#crew');
+  const defaultPay = (name) => { const p = people.find((x) => x.name === name); return p && p.pay !== '' ? p.pay : (s.defaultPay ?? ''); };
+  const renderCrew = () => {
+    crewBox.innerHTML = crew.map((c, i) => `<div class="crew-row" data-i="${i}">
+      ${c.me ? '<span class="crew-me">我自己</span>' : `<input data-k="name" list="dl-crew" placeholder="姓名" maxlength="30" aria-label="姓名" value="${esc(c.name || '')}">`}
+      <input data-k="pay" type="number" inputmode="numeric" min="0" step="1" placeholder="薪資" aria-label="薪資" value="${esc(c.pay ?? '')}">
+      <button type="button" class="icon-btn" data-rm aria-label="移除這個人">✕</button></div>`).join('');
+    const used = new Set(crew.map((c) => c.name));
+    el.querySelector('#crewAdd').innerHTML = `<button type="button" class="btn btn-sm" data-add="new">＋ 新增人員</button>
+      ${crew.some((c) => c.me) ? '' : '<button type="button" class="btn btn-sm" data-add="me">＋ 我自己</button>'}
+      ${people.filter((p) => !used.has(p.name)).slice(0, 8).map((p) => `<button type="button" class="btn btn-sm btn-ghost" data-add="p" data-name="${esc(p.name)}">＋ ${esc(p.name)}</button>`).join('')}`;
+  };
+  crewBox.addEventListener('input', (e) => {
+    const c = crew[+e.target.closest('.crew-row').dataset.i];
+    c[e.target.dataset.k] = e.target.value;
+  });
+  // 選了名單裡的人，薪資空白時自動帶入
+  crewBox.addEventListener('change', (e) => {
+    if (e.target.dataset.k !== 'name') return;
+    const row = e.target.closest('.crew-row');
+    const c = crew[+row.dataset.i];
+    if (c.pay === '' || c.pay == null) { c.pay = defaultPay(c.name.trim()); row.querySelector('[data-k=pay]').value = c.pay; }
+  });
+  crewBox.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rm]');
+    if (!b) return;
+    crew.splice(+b.closest('.crew-row').dataset.i, 1);
+    renderCrew(); updateTotal(); saveDraft();
+  });
+  el.querySelector('#crewAdd').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-add]');
+    if (!b) return;
+    const kind = b.dataset.add;
+    if (kind === 'me') crew.push({ me: true, name: '我', pay: f.unitPrice.value });
+    else if (kind === 'p') crew.push({ name: b.dataset.name, pay: defaultPay(b.dataset.name) });
+    else crew.push({ name: '', pay: '' });
+    renderCrew(); updateTotal(); saveDraft();
+    if (kind === 'new') crewBox.lastElementChild.querySelector('input').focus();
+  });
   let dirty = false, timer;
   const saveDraft = () => {
     dirty = true;
@@ -96,6 +146,8 @@ export function orderForm(el, r) {
       try { localStorage.setItem(draftKey, JSON.stringify({ savedAt: Date.now(), data: collect() })); el.querySelector('#draftNote').textContent = '草稿已自動保存'; } catch { /* 空間不足時略過 */ }
     }, 400);
   };
+  renderCrew();
+  updateTotal();
   f.addEventListener('input', () => { updateTotal(); saveDraft(); });
   f.addEventListener('change', () => { updateTotal(); saveDraft(); });
   f.addEventListener('click', (e) => {
@@ -110,12 +162,21 @@ export function orderForm(el, r) {
     const d = collect();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) { toast('請選擇派遣日期'); f.date.focus(); return; }
     if (d.headcount !== '' && Number(d.headcount) < 0) { toast('人數不可為負數'); return; }
+    d.crew = d.crew.filter((c) => c.me || String(c.name || '').trim() || (c.pay !== '' && c.pay != null));
+    const noName = d.crew.find((c) => !c.me && !String(c.name || '').trim());
+    if (noName) { toast('有一位人員還沒填姓名'); crewBox.scrollIntoView({ block: 'center' }); return; }
+    const noPay = d.crew.find((c) => c.pay === '' || c.pay == null);
+    if (noPay) { toast(`請填寫「${noPay.me ? '我自己' : noPay.name}」的薪資（沒有請填 0）`); crewBox.scrollIntoView({ block: 'center' }); return; }
+    const names = d.crew.filter((c) => !c.me).map((c) => c.name.trim());
+    const dup = names.find((n, i) => names.indexOf(n) !== i);
+    if (dup) { toast(`「${dup}」重複了，請合併成一筆`); crewBox.scrollIntoView({ block: 'center' }); return; }
     const btn = el.querySelector('#save');
     btn.disabled = true;
     try {
       clearTimeout(timer);
       const saved = await saveOrder(d);
       localStorage.removeItem(draftKey);
+      await rememberPeople(saved.crew);
       toast(editing ? '已更新派遣' : '已新增派遣');
       location.replace('#/order/' + saved.id);
     } catch (e) {
@@ -129,6 +190,19 @@ export function orderForm(el, r) {
     localStorage.removeItem(draftKey);
     if (history.length > 1) history.back(); else location.hash = '#/home';
   });
+}
+
+// 金額分配：總金額分成發給別人、我的薪資、抽傭
+function splitRows(o) {
+  const x = L.split(o);
+  const n = (o.crew || []).length, heads = Number(o.headcount) || 0;
+  return `<div><span>發給別人</span><b>${money(x.payout)}</b></div>
+    <div><span>我的薪資</span><b>${money(x.wage)}</b></div>
+    <div><span>抽傭</span><b class="${x.commission < 0 ? 'neg' : ''}">${money(x.commission)}</b></div>
+    <div class="mine"><span>我的收入（薪資＋抽傭）</span><b class="${x.mine < 0 ? 'neg' : ''}">${money(x.mine)}</b></div>
+    ${x.openHeads ? `<p>還有 ${x.openHeads} 人沒填，${money(x.open)} 先不計入你的收入。</p>` : ''}
+    ${n > heads ? `<p>填了 ${n} 人，比派遣人數 ${heads} 多，請確認人數。</p>` : ''}
+    ${x.commission < 0 ? '<p>要發的薪資超過收費金額，請確認。</p>' : ''}`;
 }
 
 /* ================= 明細 ================= */
@@ -161,6 +235,14 @@ export function orderDetail(el, r) {
       </dl>
     </div>
 
+    <div class="section-title"><span>人員與薪資</span><a href="#/edit/${esc(o.id)}">${(o.crew || []).length ? '修改' : '＋ 加入人員'}</a></div>
+    <div class="card" id="crewCard">
+      ${(o.crew || []).length ? `${o.crew.map((c, i) => `<div class="pay-row"><span class="grow">${c.me ? '我自己' : `<a class="gold" href="#/person/${encodeURIComponent(c.name)}?m=${o.date.slice(0, 7)}">${esc(c.name)} ›</a>`}</span><b>${money(c.pay)}</b>
+        ${c.me ? '<span class="pay-btn"></span>' : payButton(c, `data-pay="${i}"`)}</div>`).join('')}
+      <div class="split" style="margin-top:10px">${splitRows(o)}</div>`
+      : '<div class="empty">還沒填人員，無法算出你的抽傭</div>'}
+    </div>
+
     <div class="section-title"><span>快速變更狀態</span></div>
     <div class="seg" id="quick">${Object.entries(L.STATUS).map(([k, v]) => `<button type="button" data-st="${k}" class="${o.status === k ? 'on' : ''}">${v}</button>`).join('')}</div>
 
@@ -179,6 +261,13 @@ export function orderDetail(el, r) {
     if (!b || b.dataset.st === o.status) return;
     await saveOrder({ id: o.id, status: b.dataset.st });
     toast('狀態已改為「' + L.STATUS[b.dataset.st] + '」');
+  });
+  el.querySelector('#crewCard').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-pay]');
+    if (!b) return;
+    const c = o.crew[+b.dataset.pay];
+    await setPaid(o.id, +b.dataset.pay, !c.paid);
+    toast(c.paid ? `${c.name} 已改回未發` : `${c.name} 已發 ${money(c.pay)}`);
   });
   el.querySelector('#ics').addEventListener('click', () => {
     download(icsBlob([o], s), `禮勤_${o.date}_${(o.hall || o.location || '派遣').slice(0, 12)}.ics`);

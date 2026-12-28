@@ -25,6 +25,16 @@ export function newId() {
   return 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
 }
 
+// 人員與薪資：[{ name, pay, me, paid, paidAt }]；舊訂單沒有這個欄位時視為尚未填寫
+function normalizeCrew(crew) {
+  if (!Array.isArray(crew)) return [];
+  return crew.filter((c) => c && (c.me || String(c.name || '').trim())).map((c) => {
+    const out = { name: c.me ? '我' : String(c.name).trim().slice(0, 30), pay: Math.max(0, Math.round(Number(c.pay) || 0)), me: !!c.me, paid: !c.me && !!c.paid };
+    if (out.paid) out.paidAt = c.paidAt || Date.now();
+    return out;
+  });
+}
+
 export function normalizeOrder(o, prev) {
   const now = Date.now();
   const out = {
@@ -41,6 +51,7 @@ export function normalizeOrder(o, prev) {
     status: L.STATUS[o.status] ? o.status : 'pending',
     remind: o.remind !== false,
     custom: o.custom && typeof o.custom === 'object' ? o.custom : {},
+    crew: normalizeCrew(o.crew),
     createdAt: (prev && prev.createdAt) || o.createdAt || now,
     updatedAt: o.updatedAt || now,
   };
@@ -72,9 +83,11 @@ export async function updateSettings(patch) {
 }
 
 /* ---------- 備份 / 還原 ---------- */
+// 2：訂單加入人員薪資（crew）。舊版 App 會拒絕還原，避免薪資紀錄被默默丟掉；版本 1 的舊備份仍可還原。
+const BACKUP_VERSION = 2;
 export function buildBackup() {
   return {
-    app: '禮勤', format: 'liqin-backup', formatVersion: 1,
+    app: '禮勤', format: 'liqin-backup', formatVersion: BACKUP_VERSION,
     dbVersion: L.DB_VERSION, appVersion: APP_VERSION, exportedAt: new Date().toISOString(),
     orders: state.orders, settings: state.settings,
   };
@@ -85,7 +98,7 @@ function migrateBackup(b) {
   if (!b || typeof b !== 'object') throw new Error('檔案內容不是禮勤備份');
   if (Array.isArray(b)) b = { format: 'liqin-backup', formatVersion: 1, orders: b, settings: null };
   if (b.format !== 'liqin-backup' || !Array.isArray(b.orders)) throw new Error('這不是禮勤的備份檔（JSON 格式不符）');
-  if ((b.formatVersion || 1) > 1) throw new Error('此備份來自較新版本的禮勤，請先更新 App 後再還原');
+  if ((b.formatVersion || 1) > BACKUP_VERSION) throw new Error('此備份來自較新版本的禮勤，請先更新 App 後再還原');
   return b;
 }
 
@@ -114,10 +127,13 @@ export async function importBackup(parsed, mode) {
     const cur = new Map(state.orders.map((o) => [o.id, o]));
     const toPut = parsed.orders.filter((o) => !cur.has(o.id) || (o.updatedAt || 0) > (cur.get(o.id).updatedAt || 0));
     await L.putMany(state.db, 'orders', toPut, false);
-    if (parsed.settings && Array.isArray(parsed.settings.customFields)) {
-      const ids = new Set(state.settings.customFields.map((f) => f.id));
-      const add = parsed.settings.customFields.filter((f) => !ids.has(f.id));
-      if (add.length) await L.saveSettings(state.db, { ...state.settings, customFields: [...state.settings.customFields, ...add] });
+    if (parsed.settings) {
+      const merge = (key, id) => {
+        const mine = state.settings[key] || [];
+        const have = new Set(mine.map((x) => x[id]));
+        return [...mine, ...(Array.isArray(parsed.settings[key]) ? parsed.settings[key] : []).filter((x) => x && x[id] && !have.has(x[id]))];
+      };
+      await L.saveSettings(state.db, { ...state.settings, customFields: merge('customFields', 'id'), people: merge('people', 'name') });
     }
   }
   await refresh();
@@ -159,7 +175,74 @@ export async function requestPersist() {
   try { if (!(await navigator.storage.persisted())) await navigator.storage.persist(); } catch { /* 不支援時略過 */ }
 }
 
+/* ---------- 人員名單與發薪 ---------- */
+// 訂單裡出現的新名字自動加入名單，並記住薪資，下次選名字就會帶入
+export async function rememberPeople(crew) {
+  const people = [...(state.settings.people || [])];
+  let changed = false;
+  crew.filter((c) => !c.me && c.name).forEach((c) => {
+    if (!people.some((p) => p.name === c.name)) { people.push({ name: c.name, pay: c.pay }); changed = true; }
+  });
+  if (changed) await updateSettings({ people });
+}
+// 名單＋曾出現在訂單裡的人，常合作的排前面
+export function peopleList() {
+  const m = new Map((state.settings.people || []).map((p) => [p.name, { name: p.name, pay: p.pay ?? '', n: 0, listed: true }]));
+  state.orders.forEach((o) => (o.crew || []).forEach((c) => {
+    if (c.me) return;
+    if (!m.has(c.name)) m.set(c.name, { name: c.name, pay: '', n: 0, listed: false });
+    if (o.status !== 'cancelled') m.get(c.name).n++;
+  }));
+  return [...m.values()].sort((a, b) => b.n - a.n);
+}
+async function updateCrew(orders, fn) {
+  const now = Date.now();
+  const changed = [];
+  orders.forEach((o) => {
+    let hit = false;
+    const crew = (o.crew || []).map((c, i) => { const n = fn(c, i, o); if (n !== c) hit = true; return n; });
+    if (hit) changed.push(normalizeOrder({ ...o, crew, updatedAt: now }, o));
+  });
+  if (changed.length) await L.putMany(state.db, 'orders', changed, false);
+  await refresh();
+  return changed.length;
+}
+export function setPaid(orderId, index, paid) {
+  return updateCrew(state.orders.filter((o) => o.id === orderId), (c, i) => (i === index ? { ...c, paid, paidAt: paid ? Date.now() : undefined } : c));
+}
+export function payAll(orders, name) {
+  return updateCrew(orders, (c) => (!c.me && c.name === name && !c.paid ? { ...c, paid: true, paidAt: Date.now() } : c));
+}
+export async function renamePerson(from, to) {
+  await updateCrew(state.orders, (c) => (!c.me && c.name === from ? { ...c, name: to } : c));
+  const people = [];
+  (state.settings.people || []).forEach((p) => {
+    const q = p.name === from ? { ...p, name: to } : p;
+    if (!people.some((x) => x.name === q.name)) people.push(q);
+  });
+  await updateSettings({ people });
+}
+
 /* ---------- 查詢輔助 ---------- */
+// 未發薪資只計算工作日已到的派遣，未來的工作不算欠款
+export const isDue = (o) => o.date <= L.ymd(new Date());
+// 一段期間的金額分配（不含取消）
+export function summarizePay(list) {
+  const r = { payout: 0, wage: 0, commission: 0, mine: 0, open: 0, openOrders: 0, unpaid: 0, people: new Map() };
+  list.filter((o) => o.status !== 'cancelled').forEach((o) => {
+    const s = L.split(o);
+    ['payout', 'wage', 'commission', 'mine', 'open'].forEach((k) => { r[k] += s[k]; });
+    if (s.openHeads) r.openOrders++;
+    (o.crew || []).forEach((c) => {
+      if (c.me) return;
+      const p = r.people.get(c.name) || { n: 0, pay: 0, unpaid: 0 };
+      p.n++; p.pay += c.pay;
+      if (!c.paid && isDue(o)) { p.unpaid += c.pay; r.unpaid += c.pay; }
+      r.people.set(c.name, p);
+    });
+  });
+  return r;
+}
 export const active = (o) => o.status !== 'cancelled';
 export function summarize(list) {
   const a = list.filter(active);

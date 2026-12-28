@@ -1,5 +1,5 @@
 // 統計：每月營收、12 個月趨勢、狀態分布、禮儀公司合作紀錄
-import { state, summarize, active } from '../store.js';
+import { state, summarize, summarizePay, active } from '../store.js';
 import { esc, money, num, ICONS, orderList, download, stamp, toast } from '../ui.js';
 import { xlsxBlob, workbook, orderRows } from '../export.js';
 
@@ -20,6 +20,8 @@ export function stats(el) {
   const year = summarize(orders.filter((o) => o.date.startsWith(String(cy))));
   const avg = s.people ? Math.round(s.money / s.people) : 0;
   const diff = prev.money ? Math.round(((s.money - prev.money) / prev.money) * 100) : null;
+
+  const pay = summarizePay(inMonth);
 
   // 12 個月趨勢
   const months = Array.from({ length: 12 }, (_, i) => shiftMonth(cursor, i - 11));
@@ -48,6 +50,7 @@ export function stats(el) {
     r.n++; r.people += o.headcount; r.money += o.total; if (o.date > r.last) r.last = o.date;
     cmap.set(k, r);
   });
+  const persons = [...summarizePay(scoped).people.entries()].sort((a, b) => b[1].pay - a[1].pay);
   const companies = [...cmap.entries()].sort((a, b) => b[1].money - a[1].money);
 
   el.innerHTML = `
@@ -63,14 +66,29 @@ export function stats(el) {
       <div class="kpi"><span>已完成金額</span><b>${money(doneMoney)}</b><em>未完成 ${money(s.money - doneMoney)}</em></div>
     </div>
 
+    <div class="section-title"><span>本月營收分配</span><a href="#/mine?m=${cursor}">每場明細 ›</a></div>
+    <div class="split">
+      <div><span>發給別人</span><b>${money(pay.payout)}</b></div>
+      ${pay.unpaid ? `<div><span>　其中還沒發</span><b>${money(pay.unpaid)}</b></div>` : ''}
+      <div><span>我的薪資</span><b>${money(pay.wage)}</b></div>
+      <div><span>抽傭</span><b class="${pay.commission < 0 ? 'neg' : ''}">${money(pay.commission)}</b></div>
+      <div class="mine"><span>我的收入（薪資＋抽傭）</span><b class="${pay.mine < 0 ? 'neg' : ''}">${money(pay.mine)}</b></div>
+      ${pay.openOrders ? `<p>有 ${pay.openOrders} 筆還沒填完人員，${money(pay.open)} 先不計入你的收入。</p>` : ''}
+    </div>
+
     <div class="section-title"><span>近 12 個月營收</span><span>${cy} 年累計 ${money(year.money)}</span></div>
     <div class="card">${chart}</div>
 
     <div class="section-title"><span>本月訂單狀態</span></div>
     <div class="card">${stCount.map(([k, n]) => `<div class="bar-row"><span>${L.STATUS[k]}</span><div class="bar-track"><div class="bar-fill" style="width:${(n / stMax) * 100}%"></div></div><span style="width:34px;text-align:right">${n}</span></div>`).join('')}</div>
 
-    <div class="section-title"><span>禮儀公司合作紀錄</span></div>
+    <div class="section-title"><span>人員薪資與合作紀錄</span><a href="#/people">人員名單 ›</a></div>
     <div class="seg" id="scope">${[['month', '本月'], ['year', cy + ' 年'], ['all', '全部']].map(([k, v]) => `<button type="button" data-sc="${k}" class="${scope === k ? 'on' : ''}">${v}</button>`).join('')}</div>
+    <div class="card" style="margin-top:10px;padding:6px 12px">
+      ${persons.length ? `<table class="table"><thead><tr><th>人員</th><th class="num">場次</th><th class="num">薪資</th><th class="num">未發</th></tr></thead><tbody>
+        ${persons.map(([k, p]) => `<tr data-href="#/person/${encodeURIComponent(k)}?m=${cursor}"><td>${esc(k)}</td><td class="num">${p.n}</td><td class="num">${money(p.pay)}</td><td class="num">${p.unpaid ? money(p.unpaid) : '—'}</td></tr>`).join('')}
+      </tbody></table>` : '<div class="empty">此期間沒有薪資紀錄</div>'}
+    </div>
     <div class="card" style="margin-top:10px;padding:6px 12px">
       ${companies.length ? `<table class="table"><thead><tr><th>禮儀公司</th><th class="num">次數</th><th class="num">人次</th><th class="num">金額</th></tr></thead><tbody>
         ${companies.map(([k, r]) => `<tr data-href="#/company/${encodeURIComponent(k === '（未填）' ? '' : k)}"><td>${esc(k)}<div class="small muted">最近 ${esc(r.last)}</div></td><td class="num">${r.n}</td><td class="num">${num(r.people)}</td><td class="num">${money(r.money)}</td></tr>`).join('')}
@@ -85,7 +103,7 @@ export function stats(el) {
   el.querySelectorAll('[data-mv]').forEach((b) => b.addEventListener('click', () => { cursor = shiftMonth(cursor, +b.dataset.mv); stats(el); }));
   el.querySelector('.chart').addEventListener('click', (e) => { const m = e.target.closest('[data-m]'); if (m) { cursor = m.dataset.m; stats(el); } });
   el.querySelector('#scope').addEventListener('click', (e) => { const b = e.target.closest('[data-sc]'); if (b) { scope = b.dataset.sc; stats(el); } });
-  el.querySelector('tbody')?.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href; });
+  el.querySelectorAll('tbody').forEach((b) => b.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-href]'); if (tr) location.hash = tr.dataset.href; }));
   el.querySelector('#xm').addEventListener('click', () => { download(xlsxBlob(workbook(inMonth, state.settings)), `禮勤_${cursor}_月報.xlsx`); toast('已匯出本月 Excel'); });
   el.querySelector('#xa').addEventListener('click', () => { download(xlsxBlob(workbook(orders, state.settings)), `禮勤_全部訂單_${stamp()}.xlsx`); toast('已匯出全部 Excel'); });
 }

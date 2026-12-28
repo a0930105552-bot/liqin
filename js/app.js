@@ -6,12 +6,13 @@ import { home } from './views/home.js';
 import { calendar } from './views/calendar.js';
 import { orderForm, orderDetail } from './views/order.js';
 import { stats, company } from './views/stats.js';
+import { person, mine, people } from './views/pay.js';
 import { settings } from './views/settings.js';
 import { install } from './views/install.js';
 import { esc } from './ui.js';
 
-const routes = { home, calendar, new: orderForm, edit: orderForm, order: orderDetail, stats, company, settings, install };
-const TAB = { home: 'home', calendar: 'calendar', new: 'new', edit: 'calendar', order: 'calendar', stats: 'stats', company: 'stats', settings: 'settings', install: 'settings' };
+const routes = { home, calendar, new: orderForm, edit: orderForm, order: orderDetail, stats, company, person, mine, people, settings, install };
+const TAB = { home: 'home', calendar: 'calendar', new: 'new', edit: 'calendar', order: 'calendar', stats: 'stats', company: 'stats', person: 'stats', mine: 'stats', people: 'stats', settings: 'settings', install: 'settings' };
 
 function parseHash() {
   const h = location.hash.replace(/^#\/?/, '') || 'home';

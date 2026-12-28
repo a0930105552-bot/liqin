@@ -353,3 +353,22 @@ button.li { width: 100%; border: 0; background: transparent; text-align: left; }
   .tabbar, .topbar, #banner, .form-actions, .btns { display: none !important; }
   body { padding: 0; background: #fff; }
 }
+
+/* ---------- 人員與薪資 ---------- */
+.crew-row { display: grid; grid-template-columns: 1fr 108px 40px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.crew-row .icon-btn { color: var(--muted); }
+.crew-me { padding: 0 14px; font-weight: 600; }
+.crew-add { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 4px; }
+.split { border-radius: 14px; background: var(--gold-soft); padding: 12px 14px; font-size: 14px; }
+.split div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.split span { color: var(--ink2); }
+.split b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.split .mine { margin-top: 6px; padding-top: 9px; border-top: 1px solid var(--line); }
+.split .mine b { font-size: 19px; color: var(--gold-ink); }
+.split p { margin: 6px 0 0; font-size: 13px; color: var(--ink2); }
+.neg, .split b.neg { color: var(--danger); }
+.pay-row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.pay-row:last-child { border-bottom: 0; }
+.pay-row b { font-weight: 600; }
+.pay-btn { min-width: 78px; }
+.pay-btn.paid { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }

@@ -69,6 +69,8 @@
     reminderDaysBefore: 1,
     reminderTime: '20:00',
     defaultUnitPrice: '',
+    defaultPay: '',
+    people: [],
     defaultStart: '',
     defaultEnd: '',
     showLocation: true,
@@ -99,6 +101,24 @@
   /* ---------------- 訂單 ---------------- */
   const STATUS = { pending: '待確認', confirmed: '已確認', done: '已完成', cancelled: '已取消' };
   const calcTotal = (o) => Math.round((Number(o.headcount) || 0) * (Number(o.unitPrice) || 0));
+
+  /* ---------------- 薪資與抽傭 ----------------
+   * 訂單的 crew：[{ name, pay, me, paid, paidAt }]；me = 我自己
+   * 總金額 = 發給別人 payout + 我的薪資 wage + 抽傭 commission + 尚未填人員的金額 open
+   * 還沒填人員的名額另外列出，不會被誤算成自己的收入
+   */
+  function split(o) {
+    const crew = Array.isArray(o.crew) ? o.crew : [];
+    const total = calcTotal(o);
+    const sum = (list) => list.reduce((a, c) => a + (Number(c.pay) || 0), 0);
+    const payout = sum(crew.filter((c) => !c.me));
+    const wage = sum(crew.filter((c) => c.me));
+    const heads = Number(o.headcount) || 0;
+    const openHeads = Math.max(0, heads - crew.length);
+    const open = Math.round(openHeads * (Number(o.unitPrice) || 0));
+    const commission = total - open - payout - wage;
+    return { total, payout, wage, commission, mine: wage + commission, open, openHeads };
+  }
 
   /* ---------------- 提醒 ---------------- */
   function reminderAt(o, s) {
@@ -165,7 +185,7 @@
     DB_NAME, DB_VERSION, openDB, getAll, get, put, del, clear, putMany,
     DEFAULT_SETTINGS, loadSettings, saveSettings,
     pad, ymd, parseYMD, addDays, atTime,
-    STATUS, calcTotal,
+    STATUS, calcTotal, split,
     reminderAt, workStart, eligible, reminderKey, upcomingReminders, claimDue, pruneNotified, reminderText,
   };
 })(typeof self !== 'undefined' ? self : globalThis);

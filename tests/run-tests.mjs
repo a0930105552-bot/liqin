@@ -73,4 +73,23 @@ t('ICS：提醒、跨夜、整天、取消', () => {
   writeFileSync(join(out, 'test.ics'), ics);
 });
 
+t('薪資分配：發給別人＋我的薪資＋抽傭＋未填＝總金額', () => {
+  const o = { headcount: 3, unitPrice: 1800, crew: [{ name: '阿明', pay: 1500 }, { me: true, name: '我', pay: 1800 }] };
+  assert.deepEqual(L.split(o), { total: 5400, payout: 1500, wage: 1800, commission: 300, mine: 2100, open: 1800, openHeads: 1 });
+  // 舊訂單沒有人員：全部列為未填，不算成自己的收入
+  const old = L.split(base);
+  assert.equal(old.mine, 0); assert.equal(old.open, 5400);
+  // 薪資超過收費：抽傭為負；人員比派遣人數多：不會出現負的未填
+  assert.equal(L.split({ headcount: 1, unitPrice: 1000, crew: [{ name: 'a', pay: 800 }, { name: 'b', pay: 500 }] }).commission, -300);
+});
+t('匯出：完整匯出含薪資，給禮儀公司的不含', () => {
+  const o = { ...base, crew: [{ name: '阿明', pay: 1500, paid: true, paidAt: 1 }] };
+  const names = workbook([o], S).map((x) => x.name);
+  assert.deepEqual(names, ['訂單明細', '每月營收', '禮儀公司合作', '薪資明細', '人員薪資']);
+  assert.ok(toCSV(orderRows([o], S, true)).includes('阿明'));
+  const shared = toCSV(orderRows([o], S));
+  assert.ok(!shared.includes('阿明') && !shared.includes('抽傭'));
+  workbook([o], S).forEach((w) => w.rows.forEach((r) => assert.equal(r.length, w.rows[0].length, w.name)));
+});
+
 console.log(`\n全部通過：${passed} 項。輸出檔在 ${out}/`);

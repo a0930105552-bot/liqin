@@ -5,7 +5,7 @@
  */
 importScripts('./js/shared.js');
 
-const VERSION = '1.1.0'; // 發布新版時請用 tools/release.mjs 更新
+const VERSION = '1.2.0'; // 發布新版時請用 tools/release.mjs 更新
 const CACHE = 'liqin-shell-' + VERSION;
 
 // ASSETS-START（由 tools/release.mjs 自動產生，請勿手動編輯）
@@ -31,6 +31,7 @@ const ASSETS = [
   './js/views/home.js',
   './js/views/install.js',
   './js/views/order.js',
+  './js/views/pay.js',
   './js/views/settings.js',
   './js/views/stats.js',
   './js/zip.js',

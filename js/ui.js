@@ -34,6 +34,9 @@ export function statusChip(st) {
   return `<span class="chip chip-${esc(st)}">${esc(L.STATUS[st] || st)}</span>`;
 }
 
+// 發薪狀態按鈕：點一下切換已發／未發
+export const payButton = (c, attr) => `<button type="button" class="btn btn-sm pay-btn ${c.paid ? 'paid' : ''}" ${attr} aria-pressed="${!!c.paid}">${c.paid ? '✓ 已發' : '未發'}</button>`;
+
 export function orderCard(o, opts = {}) {
   const title = o.hall || o.location || '未填地點';
   const sub = [o.company || '未填禮儀公司', o.hall && o.location ? o.location : ''].filter(Boolean).join(' · ');
